@@ -177,13 +177,25 @@
     .status.online { background: #22c55e; }
     .status.afk { background: #eab308; }
     .status.offline { background: #ef4444; }
-    #friendsToggle {
-      position: fixed; bottom: 140px; right: 24px;
-      background: #2563eb; color: white; width: 58px; height: 58px;
-      border-radius: 50%; font-size: 1.8rem; box-shadow: 0 6px 20px rgba(37,99,235,0.35);
-      z-index: 400; transition: 0.2s;
-    }
-    #friendsToggle:hover { transform: scale(0.95); }
+    
+#friendsToggle {
+    position: fixed;
+    right: 18px;
+    bottom: 145px; /* Mesaj yazma alanının hemen üstü */
+    width: 58px;
+    height: 58px;
+    border-radius: 50%;
+    background: #2563eb;
+    color: #fff;
+    font-size: 1.8rem;
+    box-shadow: 0 6px 20px rgba(37,99,235,0.35);
+    z-index: 400;
+    transition: 0.2s;
+}
+
+#friendsToggle:hover {
+    transform: scale(0.95);
+}
 
     .user-card-overlay {
       position: fixed; inset: 0; background: rgba(0,0,0,0.4); backdrop-filter: blur(6px);
