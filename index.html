@@ -1,0 +1,1185 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Plaza Chat</title>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body { background: #f0f6ff; transition: 0.3s; }
+    body.dark { background: #0b1424; color: #e0e8f5; }
+    button { cursor: pointer; border: none; background: transparent; }
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: rgba(0,0,0,0.05); border-radius: 10px; }
+    ::-webkit-scrollbar-thumb { background: #3b82f6; border-radius: 10px; }
+
+    #authScreen {
+      display: flex; align-items: center; justify-content: center;
+      min-height: 100vh; background: linear-gradient(145deg, #e6f0ff, #b9d4ff);
+      padding: 20px;
+    }
+    body.dark #authScreen { background: linear-gradient(145deg, #0b1a30, #142b4a); }
+    .auth-card {
+      background: rgba(255,255,255,0.75); backdrop-filter: blur(18px);
+      padding: 40px 32px; border-radius: 48px; box-shadow: 0 20px 40px rgba(0,20,60,0.25);
+      width: 100%; max-width: 420px; border: 1px solid rgba(255,255,255,0.4);
+    }
+    body.dark .auth-card { background: rgba(20,40,70,0.7); border-color: rgba(255,255,255,0.1); }
+    .auth-card h2 { font-size: 2rem; font-weight: 600; color: #1a3a6a; margin-bottom: 8px; }
+    body.dark .auth-card h2 { color: #b8d0ff; }
+    .auth-card p { color: #2a4a7a; margin-bottom: 24px; }
+    body.dark .auth-card p { color: #b0c8ee; }
+    .auth-input {
+      width: 100%; padding: 14px 18px; border-radius: 30px; border: 1.5px solid #b0c8ee;
+      background: rgba(255,255,255,0.6); backdrop-filter: blur(4px);
+      margin-bottom: 16px; font-size: 1rem; transition: 0.2s;
+    }
+    body.dark .auth-input { background: rgba(20,40,80,0.5); border-color: #2a4a7a; color: #f0f6ff; }
+    .auth-input:focus { outline: none; border-color: #2563eb; box-shadow: 0 0 0 4px rgba(37,99,235,0.15); }
+    .btn-primary {
+      background: #2563eb; color: white; padding: 14px; border-radius: 40px;
+      font-weight: 600; font-size: 1.1rem; width: 100%; transition: 0.2s;
+      box-shadow: 0 6px 14px rgba(37,99,235,0.3);
+    }
+    .btn-primary:hover { background: #1d4ed8; transform: scale(0.98); }
+    .auth-toggle { margin-top: 16px; text-align: center; }
+    .auth-toggle button { color: #2563eb; font-weight: 600; }
+    body.dark .auth-toggle button { color: #7aa3ff; }
+
+    #app {
+      display: none; flex-direction: column; height: 100vh; max-height: 100vh;
+      background: #f0f6ff; transition: 0.3s;
+    }
+    body.dark #app { background: #0b1424; }
+
+    .app-header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 10px 16px; background: rgba(255,255,255,0.6); backdrop-filter: blur(12px);
+      border-bottom: 1px solid rgba(0,0,0,0.05); flex-shrink: 0; gap: 8px;
+    }
+    body.dark .app-header { background: rgba(16,32,64,0.7); border-color: rgba(255,255,255,0.05); }
+    .header-left { display: flex; align-items: center; gap: 12px; flex:1; }
+    .room-badge {
+      background: #2563eb; color: white; padding: 6px 20px; border-radius: 30px;
+      font-weight: 600; font-size: 0.95rem; box-shadow: 0 4px 10px rgba(37,99,235,0.2); white-space: nowrap;
+    }
+    .search-wrap {
+      display: flex; align-items: center; background: rgba(255,255,255,0.4); border-radius: 40px;
+      padding: 4px 12px; border: 1px solid rgba(255,255,255,0.5); flex:1; max-width: 220px;
+      backdrop-filter: blur(4px);
+    }
+    body.dark .search-wrap { background: rgba(20,40,80,0.3); border-color: rgba(255,255,255,0.1); }
+    .search-wrap input {
+      background: transparent; border: none; padding: 6px 8px; width: 100%; outline: none;
+      color: #1a3a6a; font-size: 0.9rem;
+    }
+    body.dark .search-wrap input { color: #f0f6ff; }
+    .search-wrap button { color: #2563eb; font-size: 1rem; padding: 4px; }
+    .header-actions { display: flex; gap: 12px; align-items: center; }
+    .header-actions button { font-size: 1.4rem; color: #1a3a6a; padding: 6px; border-radius: 50%; transition: 0.2s; }
+    body.dark .header-actions button { color: #b8d0ff; }
+    .header-actions button:hover { background: rgba(37,99,235,0.1); }
+
+    #messagesContainer {
+      flex: 1; overflow-y: auto; padding: 16px 12px 10px;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .msg-item {
+      display: flex; align-items: flex-start; gap: 10px;
+      background: rgba(255,255,255,0.5); backdrop-filter: blur(4px);
+      padding: 10px 14px; border-radius: 24px; max-width: 90%;
+      border: 1px solid rgba(255,255,255,0.3);
+      animation: fadeUp 0.2s ease;
+    }
+    body.dark .msg-item { background: rgba(30,50,90,0.5); border-color: rgba(255,255,255,0.05); }
+    .msg-item.self { align-self: flex-end; background: #2563eb; border-color: #2563eb; }
+    body.dark .msg-item.self { background: #1d4ed8; }
+    .msg-avatar {
+      width: 40px; height: 40px; border-radius: 50%; background: #b0c8ee;
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 700; color: #1a3a6a; flex-shrink: 0;
+    }
+    body.dark .msg-avatar { background: #2a4a7a; color: #b8d0ff; }
+    .msg-content { flex: 1; }
+    .msg-username { font-weight: 600; font-size: 0.85rem; color: #1a3a6a; cursor: pointer; }
+    body.dark .msg-username { color: #c0d6ff; }
+    .msg-text { word-break: break-word; margin: 4px 0 2px; }
+    .msg-meta { font-size: 0.7rem; opacity: 0.6; display: flex; gap: 12px; }
+    .msg-item.self .msg-username, .msg-item.self .msg-text, .msg-item.self .msg-meta { color: white; }
+    @keyframes fadeUp { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+
+    .msg-input-area {
+      display: flex; gap: 8px; padding: 10px 12px; background: rgba(255,255,255,0.5);
+      backdrop-filter: blur(8px); border-top: 1px solid rgba(0,0,0,0.05); flex-shrink: 0;
+    }
+    body.dark .msg-input-area { background: rgba(16,32,64,0.6); border-color: rgba(255,255,255,0.05); }
+    .msg-input-area input {
+      flex: 1; padding: 12px 18px; border-radius: 40px; border: 1.5px solid #b0c8ee;
+      background: rgba(255,255,255,0.6); backdrop-filter: blur(4px); font-size: 0.95rem;
+    }
+    body.dark .msg-input-area input { background: rgba(20,40,80,0.4); border-color: #2a4a7a; color: #f0f6ff; }
+    .msg-input-area input:focus { outline: none; border-color: #2563eb; }
+    .msg-input-area button {
+      background: #2563eb; color: white; width: 52px; border-radius: 50%;
+      font-size: 1.4rem; transition: 0.2s; box-shadow: 0 4px 10px rgba(37,99,235,0.25);
+    }
+    .msg-input-area button:hover { background: #1d4ed8; }
+
+    .profile-panel {
+      display: none; position: fixed; top: 0; right: 0; width: 100%; max-width: 380px;
+      height: 100%; background: rgba(255,255,255,0.8); backdrop-filter: blur(20px);
+      box-shadow: -8px 0 30px rgba(0,0,0,0.1); padding: 24px 20px;
+      overflow-y: auto; z-index: 1000; border-left: 1px solid rgba(255,255,255,0.3);
+      animation: slideIn 0.25s ease;
+    }
+    body.dark .profile-panel { background: rgba(12,24,48,0.9); border-color: rgba(255,255,255,0.05); }
+    @keyframes slideIn { from { transform: translateX(100%); } to { transform: translateX(0); } }
+    .profile-panel .close-btn { float: right; font-size: 1.8rem; color: #1a3a6a; }
+    body.dark .profile-panel .close-btn { color: #b8d0ff; }
+    .profile-panel .avatar-lg {
+      width: 90px; height: 90px; border-radius: 50%; background: #b0c8ee;
+      margin: 10px auto; display: flex; align-items: center; justify-content: center;
+      font-size: 2.4rem; font-weight: 700; color: #1a3a6a;
+    }
+    .profile-panel h3 { text-align: center; margin: 6px 0; }
+    .profile-panel .field { margin: 14px 0; }
+    .profile-panel .field label { font-weight: 500; opacity: 0.7; font-size: 0.8rem; display: block; }
+    .profile-panel .field input, .profile-panel .field textarea {
+      width: 100%; padding: 8px 12px; border-radius: 20px; border: 1px solid #b0c8ee;
+      background: rgba(255,255,255,0.4); margin-top: 4px;
+    }
+    body.dark .profile-panel .field input, body.dark .profile-panel .field textarea {
+      background: rgba(20,40,80,0.4); border-color: #2a4a7a; color: #f0f6ff;
+    }
+    .profile-panel .btn-danger { background: #dc2626; color: white; padding: 10px; border-radius: 30px; width: 100%; margin-top: 10px; }
+    .profile-panel .btn-danger:hover { background: #b91c1c; }
+    .profile-panel .btn-outline { background: transparent; border: 1.5px solid #2563eb; color: #2563eb; padding: 10px; border-radius: 30px; width: 100%; margin-top: 8px; }
+    body.dark .profile-panel .btn-outline { border-color: #7aa3ff; color: #7aa3ff; }
+
+    #friendsPanel {
+      position: fixed; bottom: 80px; right: 16px; width: 280px;
+      max-height: 400px; background: rgba(255,255,255,0.85); backdrop-filter: blur(18px);
+      border-radius: 32px; padding: 16px; box-shadow: 0 8px 30px rgba(0,0,0,0.15);
+      border: 1px solid rgba(255,255,255,0.3); display: block; overflow-y: auto; z-index: 500;
+      transition: 0.3s;
+    }
+    body.dark #friendsPanel { background: rgba(12,24,48,0.9); border-color: rgba(255,255,255,0.05); }
+    .friend-item {
+      display: flex; align-items: center; gap: 10px; padding: 8px 10px;
+      border-radius: 12px; cursor: pointer; transition: 0.2s;
+    }
+    .friend-item:hover { background: rgba(37,99,235,0.1); }
+    body.dark .friend-item:hover { background: rgba(37,99,235,0.2); }
+    .friend-item .status { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+    .status.online { background: #22c55e; }
+    .status.afk { background: #eab308; }
+    .status.offline { background: #ef4444; }
+    #friendsToggle {
+      position: fixed; bottom: 24px; right: 24px;
+      background: #2563eb; color: white; width: 58px; height: 58px;
+      border-radius: 50%; font-size: 1.8rem; box-shadow: 0 6px 20px rgba(37,99,235,0.35);
+      z-index: 400; transition: 0.2s;
+    }
+    #friendsToggle:hover { transform: scale(0.95); }
+
+    .user-card-overlay {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.4); backdrop-filter: blur(6px);
+      display: none; align-items: center; justify-content: center; z-index: 2000;
+    }
+    .user-card {
+      background: rgba(255,255,255,0.9); backdrop-filter: blur(20px);
+      padding: 30px 28px; border-radius: 40px; max-width: 340px; width: 90%;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.3); text-align: center;
+      border: 1px solid rgba(255,255,255,0.3); position: relative;
+    }
+    body.dark .user-card { background: rgba(16,32,64,0.9); border-color: rgba(255,255,255,0.05); }
+    .user-card .avatar-lg { width: 80px; height: 80px; border-radius: 50%; margin: 0 auto 10px; display: flex; align-items: center; justify-content: center; font-size: 2.2rem; font-weight: 700; color: #fff; }
+    .user-card .close-card { position: absolute; top: 12px; right: 20px; font-size: 1.6rem; color: #1a3a6a; cursor: pointer; }
+    body.dark .user-card .close-card { color: #b8d0ff; }
+    .user-card .btn-outline { margin: 6px 4px; padding: 8px 20px; border-radius: 30px; border: 1.5px solid #2563eb; color: #2563eb; background: transparent; }
+    .user-card .btn-primary { margin: 6px 4px; padding: 8px 20px; border-radius: 30px; background: #2563eb; color: white; }
+
+    /* ===== ÖZEL SOHBET - Orta boyut ve stabil ===== */
+    #dmPanel {
+      display: none; position: fixed; 
+      top: 50%; left: 50%; 
+      transform: translate(-50%, -50%);
+      width: 420px; max-width: 90vw;
+      height: 520px; max-height: 80vh;
+      background: rgba(255,255,255,0.95); backdrop-filter: blur(20px);
+      border-radius: 32px; box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+      flex-direction: column; z-index: 3000;
+      border: 1px solid rgba(255,255,255,0.3);
+      overflow: hidden;
+      transition: all 0.3s ease;
+    }
+    body.dark #dmPanel { 
+      background: rgba(16,32,64,0.95); 
+      border-color: rgba(255,255,255,0.1);
+      box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+    }
+    .dm-header { 
+      padding: 16px 20px; 
+      border-bottom: 1px solid rgba(0,0,0,0.08);
+      display: flex; 
+      justify-content: space-between; 
+      align-items: center; 
+      flex-shrink: 0;
+      background: rgba(255,255,255,0.5);
+      backdrop-filter: blur(8px);
+    }
+    body.dark .dm-header { 
+      background: rgba(20,40,80,0.5);
+      border-color: rgba(255,255,255,0.05);
+    }
+    .dm-header .dm-title {
+      font-weight: 600;
+      font-size: 1.1rem;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .dm-header .dm-title .dm-status {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+    .dm-header .close-dm { 
+      font-size: 1.4rem; 
+      cursor: pointer; 
+      padding: 4px 8px;
+      border-radius: 50%;
+      transition: 0.2s;
+    }
+    .dm-header .close-dm:hover { background: rgba(0,0,0,0.1); }
+    body.dark .dm-header .close-dm:hover { background: rgba(255,255,255,0.1); }
+    
+    .dm-messages { 
+      flex: 1; 
+      overflow-y: auto; 
+      padding: 16px 16px 10px;
+      display: flex; 
+      flex-direction: column; 
+      gap: 6px;
+      min-height: 0;
+    }
+    .dm-messages .msg-item { 
+      max-width: 80%; 
+      padding: 8px 14px; 
+      font-size: 0.9rem;
+      border-radius: 20px;
+      animation: fadeUp 0.2s ease;
+    }
+    .dm-messages .msg-item.self { 
+      align-self: flex-end; 
+      background: #2563eb;
+      color: white;
+    }
+    body.dark .dm-messages .msg-item.self { background: #1d4ed8; }
+    .dm-messages .msg-item .msg-username { font-size: 0.75rem; opacity: 0.7; }
+    .dm-messages .msg-item.self .msg-username { color: rgba(255,255,255,0.8); }
+    .dm-messages .msg-item .msg-text { margin: 2px 0; }
+    .dm-messages .msg-item .msg-meta { font-size: 0.6rem; opacity: 0.5; }
+    
+    .dm-input-area { 
+      display: flex; 
+      gap: 8px; 
+      padding: 12px 16px; 
+      border-top: 1px solid rgba(0,0,0,0.08);
+      flex-shrink: 0;
+      background: rgba(255,255,255,0.5);
+      backdrop-filter: blur(8px);
+    }
+    body.dark .dm-input-area { 
+      background: rgba(20,40,80,0.5);
+      border-color: rgba(255,255,255,0.05);
+    }
+    .dm-input-area input { 
+      flex: 1; 
+      padding: 10px 16px; 
+      border-radius: 30px; 
+      border: 1.5px solid #b0c8ee;
+      background: rgba(255,255,255,0.6);
+      font-size: 0.95rem;
+      outline: none;
+      transition: 0.2s;
+    }
+    body.dark .dm-input-area input { 
+      background: rgba(20,40,80,0.4); 
+      border-color: #2a4a7a; 
+      color: #f0f6ff; 
+    }
+    .dm-input-area input:focus { border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37,99,235,0.15); }
+    .dm-input-area button { 
+      background: #2563eb; 
+      color: white; 
+      width: 48px; 
+      height: 48px;
+      border-radius: 50%; 
+      font-size: 1.2rem;
+      transition: 0.2s;
+      flex-shrink: 0;
+    }
+    .dm-input-area button:hover { background: #1d4ed8; transform: scale(0.95); }
+
+    .app-toast {
+      position: fixed; top: 20px; left: 50%; transform: translateX(-50%);
+      background: rgba(0,0,0,0.8); color: white; padding: 14px 28px;
+      border-radius: 40px; font-size: 0.95rem; z-index: 9999;
+      display: none; backdrop-filter: blur(10px);
+      box-shadow: 0 8px 30px rgba(0,0,0,0.3);
+      min-width: 200px; text-align: center;
+    }
+    .app-toast.error { background: rgba(220,38,38,0.9); }
+    .app-toast.success { background: rgba(34,197,94,0.9); }
+
+    .hidden { display: none !important; }
+    @media (max-width: 600px) {
+      .auth-card { padding: 30px 20px; }
+      .msg-item { max-width: 95%; }
+      .profile-panel { max-width: 100%; }
+      #friendsPanel { width: 200px; right: 8px; bottom: 80px; }
+      #dmPanel { 
+        width: 95vw; 
+        height: 85vh;
+        max-height: 85vh;
+        border-radius: 24px;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+      }
+      .search-wrap { max-width: 120px; }
+    }
+  </style>
+</head>
+<body>
+
+<div id="appToast" class="app-toast"></div>
+
+<div id="authScreen">
+  <div class="auth-card">
+    <h2 id="authTitle">Hoş Geldin</h2>
+    <p id="authSub">Plaza sohbetine giriş yap</p>
+    <input type="text" id="authUsername" class="auth-input" placeholder="Kullanıcı Adı" autocomplete="username">
+    <input type="password" id="authPassword" class="auth-input" placeholder="Şifre" autocomplete="current-password">
+    <button id="authActionBtn" class="btn-primary">Giriş Yap</button>
+    <div class="auth-toggle">
+      <span id="authToggleText">Hesabın yok mu?</span>
+      <button id="authToggleBtn">Kayıt Ol</button>
+    </div>
+    <div id="authError" style="color:#dc2626; margin-top:12px; text-align:center; font-size:0.9rem;"></div>
+  </div>
+</div>
+
+<div id="app">
+  <header class="app-header">
+    <div class="header-left">
+      <div class="room-badge" id="roomBadge">Plaza 1</div>
+      <div class="search-wrap">
+        <input type="text" id="searchUserInput" placeholder="Kullanıcı ara...">
+        <button id="searchUserBtn"><i class="fas fa-search"></i></button>
+      </div>
+    </div>
+    <div class="header-actions">
+      <button id="darkModeBtn" class="dark-toggle"><i class="fas fa-moon"></i></button>
+      <button id="profileBtn"><i class="fas fa-user-circle"></i></button>
+    </div>
+  </header>
+  <div id="messagesContainer"></div>
+  <div class="msg-input-area">
+    <input type="text" id="msgInput" placeholder="Mesaj yaz..." autocomplete="off">
+    <button id="sendBtn"><i class="fas fa-paper-plane"></i></button>
+  </div>
+</div>
+
+<div id="profilePanel" class="profile-panel">
+  <button class="close-btn" id="closeProfile"><i class="fas fa-times"></i></button>
+  <div class="avatar-lg" id="profileAvatar">👤</div>
+  <h3 id="profileDisplayName">Kullanıcı</h3>
+  <div class="field">
+    <label>Kullanıcı Adı</label>
+    <input type="text" id="editUsername" placeholder="Yeni kullanıcı adı">
+    <button id="updateUsernameBtn" class="btn-outline" style="margin-top:6px;">Güncelle</button>
+  </div>
+  <div class="field">
+    <label>Şifre</label>
+    <input type="password" id="editPassword" placeholder="Yeni şifre">
+    <button id="updatePasswordBtn" class="btn-outline" style="margin-top:6px;">Şifreyi Güncelle</button>
+  </div>
+  <div class="field">
+    <label>Hakkımda</label>
+    <textarea id="editBio" rows="2" placeholder="Kendini anlat..."></textarea>
+    <button id="updateBioBtn" class="btn-outline" style="margin-top:6px;">Güncelle</button>
+  </div>
+  <div class="field"><label>Katılma Tarihi</label><span id="profileJoinDate">-</span></div>
+  <div class="field"><label>Seviye</label><span id="profileLevel">0</span></div>
+  <div class="field"><label>Kimlik</label><span id="profileRole">Kullanıcı</span></div>
+  <button id="logoutBtn" class="btn-danger">Çıkış Yap</button>
+  <button id="deleteAccountBtn" class="btn-danger" style="background:#b91c1c;">Hesabı Sil</button>
+</div>
+
+<div id="friendsPanel">
+  <h4 style="margin-bottom:8px;"><i class="fas fa-user-friends"></i> Arkadaşlar</h4>
+  <div id="friendsList"></div>
+</div>
+<button id="friendsToggle"><i class="fas fa-users"></i></button>
+
+<div id="userCardOverlay" class="user-card-overlay">
+  <div class="user-card">
+    <span class="close-card" id="closeUserCard"><i class="fas fa-times"></i></span>
+    <div class="avatar-lg" id="cardAvatar">👤</div>
+    <h3 id="cardUsername">Kullanıcı</h3>
+    <p id="cardBio" style="opacity:0.7;margin:4px 0;">Hakkımda yok</p>
+    <p id="cardStatus" style="font-size:0.85rem;margin:4px 0;">Durum: <span id="cardStatusText">çevrimdışı</span></p>
+    <p id="cardRole" style="font-size:0.8rem;opacity:0.6;">Kimlik: <span id="cardRoleText">Kullanıcı</span></p>
+    <p id="cardJoined" style="font-size:0.8rem;opacity:0.6;">Kayıt: <span id="cardJoinedText">-</span></p>
+    <div id="cardActions">
+      <button id="cardAddFriend" class="btn-outline"><i class="fas fa-user-plus"></i> Arkadaş Ekle</button>
+      <button id="cardDm" class="btn-primary"><i class="fas fa-comment"></i> Özel Mesaj</button>
+    </div>
+  </div>
+</div>
+
+<div id="dmPanel">
+  <div class="dm-header">
+    <span class="dm-title">
+      <span class="dm-status" id="dmStatus" style="background:#22c55e;"></span>
+      <span id="dmTargetName">Kullanıcı</span>
+    </span>
+    <span class="close-dm" id="closeDm"><i class="fas fa-times"></i></span>
+  </div>
+  <div class="dm-messages" id="dmMessages"></div>
+  <div class="dm-input-area">
+    <input type="text" id="dmInput" placeholder="Mesaj yaz...">
+    <button id="dmSendBtn"><i class="fas fa-paper-plane"></i></button>
+  </div>
+</div>
+
+<script>
+  // =====================================================================
+  // FIREBASE
+  // =====================================================================
+  const firebaseConfig = {
+    apiKey: "AIzaSyD91-5ASrbnJjDAgVBwicSMzSoN1TGJxAM",
+    authDomain: "plaza-8137d.firebaseapp.com",
+    databaseURL: "https://plaza-8137d-default-rtdb.firebaseio.com",
+    projectId: "plaza-8137d",
+    storageBucket: "plaza-8137d.firebasestorage.app",
+    messagingSenderId: "328947069795",
+    appId: "1:328947069795:web:6c3d651dcd1333a45d9956",
+    measurementId: "G-8STMN6S9FV"
+  };
+  firebase.initializeApp(firebaseConfig);
+  const db = firebase.database();
+
+  // =====================================================================
+  // STATE
+  // =====================================================================
+  let currentUserUid = null;
+  let currentUserData = null;
+  let currentRoom = null;
+  let allUsers = {};
+  let friendsList = [];
+  let messageListener = null;
+  let presenceInterval = null;
+  let levelInterval = null;
+  let isDark = localStorage.getItem('plazaDark') === 'true';
+  let dmTargetUid = null;
+  let dmListener = null;
+  let processedMsgKeys = new Set();
+
+  // DOM refs
+  const $ = id => document.getElementById(id);
+  const authScreen = $('authScreen');
+  const app = $('app');
+  const authUsername = $('authUsername');
+  const authPassword = $('authPassword');
+  const authActionBtn = $('authActionBtn');
+  const authToggleBtn = $('authToggleBtn');
+  const authToggleText = $('authToggleText');
+  const authTitle = $('authTitle');
+  const authSub = $('authSub');
+  const authError = $('authError');
+  const roomBadge = $('roomBadge');
+  const messagesContainer = $('messagesContainer');
+  const msgInput = $('msgInput');
+  const sendBtn = $('sendBtn');
+  const profileBtn = $('profileBtn');
+  const profilePanel = $('profilePanel');
+  const closeProfile = $('closeProfile');
+  const profileAvatar = $('profileAvatar');
+  const profileDisplayName = $('profileDisplayName');
+  const editUsername = $('editUsername');
+  const updateUsernameBtn = $('updateUsernameBtn');
+  const editPassword = $('editPassword');
+  const updatePasswordBtn = $('updatePasswordBtn');
+  const editBio = $('editBio');
+  const updateBioBtn = $('updateBioBtn');
+  const profileJoinDate = $('profileJoinDate');
+  const profileLevel = $('profileLevel');
+  const profileRole = $('profileRole');
+  const logoutBtn = $('logoutBtn');
+  const deleteAccountBtn = $('deleteAccountBtn');
+  const friendsPanel = $('friendsPanel');
+  const friendsListEl = $('friendsList');
+  const friendsToggle = $('friendsToggle');
+  const darkModeBtn = $('darkModeBtn');
+  const searchUserInput = $('searchUserInput');
+  const searchUserBtn = $('searchUserBtn');
+  const userCardOverlay = $('userCardOverlay');
+  const closeUserCard = $('closeUserCard');
+  const cardAvatar = $('cardAvatar');
+  const cardUsername = $('cardUsername');
+  const cardBio = $('cardBio');
+  const cardStatusText = $('cardStatusText');
+  const cardRoleText = $('cardRoleText');
+  const cardJoinedText = $('cardJoinedText');
+  const cardAddFriend = $('cardAddFriend');
+  const cardDm = $('cardDm');
+  const dmPanel = $('dmPanel');
+  const dmTargetName = $('dmTargetName');
+  const dmMessages = $('dmMessages');
+  const dmInput = $('dmInput');
+  const dmSendBtn = $('dmSendBtn');
+  const closeDm = $('closeDm');
+  const dmStatus = $('dmStatus');
+  const appToast = $('appToast');
+
+  let isLoginMode = true;
+  let cardTargetUid = null;
+
+  function getTimestamp() { return Date.now(); }
+  function formatDate(ts) { return new Date(ts).toLocaleDateString('tr-TR'); }
+  function formatTime(ts) { return new Date(ts).toLocaleTimeString('tr-TR', {hour:'2-digit',minute:'2-digit'}); }
+  function getAvatarLetter(name) { return name ? name.charAt(0).toUpperCase() : '?'; }
+  function getAvatarBg(name) {
+    const colors = ['#3b82f6','#8b5cf6','#ec4899','#f59e0b','#10b981','#ef4444','#06b6d4','#f97316'];
+    let hash = 0; for (let i=0; i<name.length; i++) hash = name.charCodeAt(i) + ((hash << 5) - hash);
+    return colors[Math.abs(hash) % colors.length];
+  }
+
+  // =====================================================================
+  // TOAST
+  // =====================================================================
+  let toastTimeout = null;
+  function showToast(msg, type = 'success') {
+    if (toastTimeout) { clearTimeout(toastTimeout); appToast.style.display = 'none'; }
+    appToast.textContent = msg;
+    appToast.className = 'app-toast ' + type;
+    appToast.style.display = 'block';
+    toastTimeout = setTimeout(() => { appToast.style.display = 'none'; }, 3000);
+  }
+
+  // =====================================================================
+  // ODA ATAMA
+  // =====================================================================
+  async function assignRoom() {
+    return new Promise((resolve) => {
+      db.ref('roomCounter').transaction((current) => {
+        if (current === null) current = { count: 0, roomMap: {} };
+        let rooms = current.roomMap || {};
+        let found = null;
+        for (let r in rooms) {
+          if (rooms[r] < 50) { found = r; rooms[r]++; break; }
+        }
+        if (!found) {
+          let i = Object.keys(rooms).length + 1;
+          found = 'Plaza ' + i;
+          rooms[found] = 1;
+        }
+        current.roomMap = rooms;
+        return current;
+      }, (error, committed, snapshot) => {
+        if (error) { console.error('Oda atama hatası:', error); resolve('Plaza 1'); }
+        else if (committed) {
+          const val = snapshot.val();
+          let chosen = null;
+          for (let r in val.roomMap) {
+            if (val.roomMap[r] <= 50) { chosen = r; break; }
+          }
+          resolve(chosen || 'Plaza 1');
+        } else resolve('Plaza 1');
+      }, false);
+    });
+  }
+
+  async function leaveRoom(uid, room) {
+    if (!room) return;
+    await db.ref('roomCounter').transaction((current) => {
+      if (!current || !current.roomMap) return current;
+      if (current.roomMap[room] > 0) current.roomMap[room]--;
+      return current;
+    });
+  }
+
+  // =====================================================================
+  // GİRİŞ / KAYIT
+  // =====================================================================
+  async function handleAuth() {
+    authError.textContent = '';
+    const username = authUsername.value.trim();
+    const password = authPassword.value.trim();
+    if (!username || !password) { authError.textContent = 'Lütfen tüm alanları doldurun.'; return; }
+    if (username.length < 3) { authError.textContent = 'Kullanıcı adı en az 3 karakter.'; return; }
+    if (password.length < 6) { authError.textContent = 'Şifre en az 6 karakter.'; return; }
+
+    try {
+      if (isLoginMode) {
+        const snap = await db.ref('users').orderByChild('username').equalTo(username).once('value');
+        const users = snap.val();
+        if (!users) { showToast('Kullanıcı bulunamadı.', 'error'); return; }
+        const uid = Object.keys(users)[0];
+        const userData = users[uid];
+        if (userData.password !== password) { showToast('Şifre hatalı.', 'error'); return; }
+        currentUserUid = uid;
+        currentUserData = userData;
+        currentUserData.uid = uid;
+        localStorage.setItem('plazaSessionUid', uid);
+        await loginUser(uid);
+      } else {
+        const snap = await db.ref('users').orderByChild('username').equalTo(username).once('value');
+        if (snap.val()) { showToast('Bu kullanıcı adı zaten alınmış.', 'error'); return; }
+        const newUid = db.ref().push().key;
+        const room = await assignRoom();
+        const userData = {
+          username, password,
+          bio: 'Merhaba!',
+          joined: getTimestamp(),
+          level: 0,
+          room: room,
+          status: 'online',
+          lastActive: getTimestamp(),
+          role: 'Kullanıcı'
+        };
+        await db.ref('users/' + newUid).set(userData);
+        currentUserUid = newUid;
+        currentUserData = userData;
+        currentUserData.uid = newUid;
+        localStorage.setItem('plazaSessionUid', newUid);
+        await loginUser(newUid);
+        showToast('Hesap oluşturuldu!', 'success');
+      }
+    } catch (e) { showToast(e.message, 'error'); }
+  }
+
+  async function loginUser(uid) {
+    const snap = await db.ref('users/' + uid).once('value');
+    const data = snap.val();
+    if (!data) {
+      localStorage.removeItem('plazaSessionUid');
+      showAuthScreen();
+      return;
+    }
+    currentUserData = data;
+    currentUserData.uid = uid;
+    if (!data.room) {
+      const room = await assignRoom();
+      await db.ref('users/' + uid + '/room').set(room);
+      currentUserData.room = room;
+    }
+    currentRoom = currentUserData.room;
+    await db.ref('users/' + uid + '/status').set('online');
+    await db.ref('users/' + uid + '/lastActive').set(getTimestamp());
+    initApp();
+  }
+
+  // =====================================================================
+  // UYGULAMA
+  // =====================================================================
+  function initApp() {
+    authScreen.style.display = 'none';
+    app.style.display = 'flex';
+    roomBadge.textContent = currentRoom;
+    loadProfile();
+    startUserListener();
+    startMessageListener();
+    startLevelSystem();
+    startPresence();
+    loadFriends();
+    if (isDark) document.body.classList.add('dark');
+    darkModeBtn.innerHTML = isDark ? '<i class="fas fa-sun"></i>' : '<i class="fas fa-moon"></i>';
+    friendsPanel.style.display = 'block';
+    dmPanel.style.display = 'none';
+    userCardOverlay.style.display = 'none';
+  }
+
+  // =====================================================================
+  // PROFİL
+  // =====================================================================
+  function loadProfile() {
+    if (!currentUserData) return;
+    const d = currentUserData;
+    profileDisplayName.textContent = d.username;
+    profileAvatar.textContent = getAvatarLetter(d.username);
+    profileAvatar.style.background = getAvatarBg(d.username);
+    editUsername.value = d.username;
+    editBio.value = d.bio || '';
+    profileJoinDate.textContent = d.joined ? formatDate(d.joined) : '-';
+    profileLevel.textContent = d.level || 0;
+    profileRole.textContent = d.role || 'Kullanıcı';
+  }
+
+  profileBtn.addEventListener('click', ()=> { profilePanel.style.display = 'block'; loadProfile(); });
+  closeProfile.addEventListener('click', ()=> { profilePanel.style.display = 'none'; });
+
+  updateUsernameBtn.addEventListener('click', async ()=>{
+    const newName = editUsername.value.trim();
+    if (!newName || newName.length<3) { showToast('En az 3 karakter.', 'error'); return; }
+    if (newName === currentUserData.username) { showToast('Aynı ad.', 'error'); return; }
+    const snap = await db.ref('users').orderByChild('username').equalTo(newName).once('value');
+    if (snap.val()) { showToast('Bu kullanıcı adı kullanımda.', 'error'); return; }
+    await db.ref('users/' + currentUserUid + '/username').set(newName);
+    currentUserData.username = newName;
+    loadProfile();
+    showToast('Kullanıcı adı güncellendi.', 'success');
+  });
+
+  updatePasswordBtn.addEventListener('click', async ()=>{
+    const newPass = editPassword.value.trim();
+    if (!newPass || newPass.length<6) { showToast('Şifre en az 6 karakter.', 'error'); return; }
+    await db.ref('users/' + currentUserUid + '/password').set(newPass);
+    currentUserData.password = newPass;
+    showToast('Şifre güncellendi.', 'success');
+    editPassword.value = '';
+  });
+
+  updateBioBtn.addEventListener('click', async ()=>{
+    const bio = editBio.value.trim();
+    await db.ref('users/' + currentUserUid + '/bio').set(bio);
+    currentUserData.bio = bio;
+    showToast('Biyografi güncellendi.', 'success');
+  });
+
+  logoutBtn.addEventListener('click', async ()=>{
+    if (currentUserUid) {
+      await db.ref('users/' + currentUserUid + '/status').set('offline');
+      await leaveRoom(currentUserUid, currentRoom);
+    }
+    localStorage.removeItem('plazaSessionUid');
+    currentUserUid = null;
+    currentUserData = null;
+    if (dmListener) dmListener.off();
+    if (messageListener) messageListener.off();
+    showAuthScreen();
+    showToast('Çıkış yapıldı.', 'success');
+  });
+
+  deleteAccountBtn.addEventListener('click', async ()=>{
+    if (!confirm('Hesabınızı silmek istediğinize emin misiniz?')) return;
+    try {
+      const uid = currentUserUid;
+      await db.ref('users/' + uid + '/status').set('offline');
+      await leaveRoom(uid, currentRoom);
+      const friendsSnap = await db.ref('friends/' + uid).once('value');
+      const fList = friendsSnap.val() || {};
+      for (const fid in fList) {
+        await db.ref('friends/' + fid + '/' + uid).remove();
+      }
+      await db.ref('friends/' + uid).remove();
+      const msgSnap = await db.ref('messages/' + currentRoom).orderByChild('uid').equalTo(uid).once('value');
+      const msgs = msgSnap.val() || {};
+      for (let key in msgs) {
+        await db.ref('messages/' + currentRoom + '/' + key).remove();
+      }
+      await db.ref('users/' + uid).remove();
+      localStorage.removeItem('plazaSessionUid');
+      currentUserUid = null;
+      currentUserData = null;
+      showAuthScreen();
+      showToast('Hesap silindi.', 'success');
+    } catch(e) { showToast(e.message, 'error'); }
+  });
+
+  // =====================================================================
+  // MESAJLAR
+  // =====================================================================
+  function startMessageListener() {
+    if (messageListener) {
+      messageListener.off();
+      messageListener = null;
+    }
+    processedMsgKeys = new Set();
+    const roomRef = db.ref('messages/' + currentRoom);
+    messagesContainer.innerHTML = '';
+    
+    messageListener = roomRef.orderByChild('timestamp').limitToLast(300);
+    messageListener.on('child_added', (snap) => {
+      const key = snap.key;
+      if (processedMsgKeys.has(key)) return;
+      processedMsgKeys.add(key);
+      const msg = snap.val();
+      if (!msg) return;
+      
+      db.ref('users/' + msg.uid + '/username').once('value', (uSnap) => {
+        const username = uSnap.val() || 'Bilinmeyen';
+        renderMessage(msg, username);
+      });
+    });
+    
+    roomRef.once('value', (snap) => {
+      const msgs = snap.val();
+      if (!msgs) return;
+      const keys = Object.keys(msgs);
+      if (keys.length > 300) {
+        const toArchive = keys.slice(0, keys.length - 300);
+        for (const key of toArchive) {
+          const msgData = msgs[key];
+          db.ref('archiveMessages/' + currentRoom + '/' + key).set(msgData);
+          db.ref('messages/' + currentRoom + '/' + key).remove();
+        }
+      }
+    });
+  }
+
+  function renderMessage(msg, username) {
+    const container = messagesContainer;
+    const div = document.createElement('div');
+    div.className = 'msg-item';
+    if (currentUserUid && msg.uid === currentUserUid) {
+      div.classList.add('self');
+    }
+
+    const avatar = document.createElement('div');
+    avatar.className = 'msg-avatar';
+    avatar.textContent = getAvatarLetter(username);
+    avatar.style.background = getAvatarBg(username);
+
+    const content = document.createElement('div');
+    content.className = 'msg-content';
+    const uname = document.createElement('div');
+    uname.className = 'msg-username';
+    uname.textContent = username;
+    uname.style.cursor = 'pointer';
+    uname.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (msg.uid && msg.uid !== currentUserUid) {
+        showUserCard(msg.uid);
+      }
+    });
+
+    const text = document.createElement('div');
+    text.className = 'msg-text';
+    text.textContent = msg.text;
+
+    const meta = document.createElement('div');
+    meta.className = 'msg-meta';
+    meta.innerHTML = `${formatDate(msg.timestamp)} ${formatTime(msg.timestamp)}`;
+
+    content.appendChild(uname);
+    content.appendChild(text);
+    content.appendChild(meta);
+    div.appendChild(avatar);
+    div.appendChild(content);
+    container.appendChild(div);
+    container.scrollTop = container.scrollHeight;
+  }
+
+  async function sendMessage() {
+    const text = msgInput.value.trim();
+    if (!text || !currentUserUid) return;
+    const msgData = {
+      uid: currentUserUid,
+      text: text,
+      timestamp: getTimestamp()
+    };
+    await db.ref('messages/' + currentRoom).push(msgData);
+    msgInput.value = '';
+    msgInput.focus();
+  }
+
+  sendBtn.addEventListener('click', sendMessage);
+  msgInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') sendMessage(); });
+
+  // =====================================================================
+  // KULLANICI LİSTESİ & ARKADAŞ
+  // =====================================================================
+  function startUserListener() {
+    db.ref('users').on('value', (snap) => {
+      allUsers = snap.val() || {};
+      renderFriends();
+      updateDmStatus();
+    });
+  }
+
+  async function loadFriends() {
+    if (!currentUserUid) return;
+    const snap = await db.ref('friends/' + currentUserUid).once('value');
+    const data = snap.val() || {};
+    friendsList = Object.keys(data);
+    renderFriends();
+  }
+
+  function renderFriends() {
+    friendsListEl.innerHTML = '';
+    if (!friendsList.length) {
+      friendsListEl.innerHTML = '<p style="opacity:0.5;text-align:center;padding:10px;">Henüz arkadaş yok</p>';
+      return;
+    }
+    for (const fid of friendsList) {
+      const user = allUsers[fid];
+      if (!user) continue;
+      const div = document.createElement('div');
+      div.className = 'friend-item';
+      const status = user.status || 'offline';
+      const statusClass = status === 'online' ? 'online' : (status === 'afk' ? 'afk' : 'offline');
+      div.innerHTML = `
+        <span class="status ${statusClass}"></span>
+        <span>${user.username}</span>
+      `;
+      div.addEventListener('click', () => showUserCard(fid));
+      friendsListEl.appendChild(div);
+    }
+  }
+
+  friendsToggle.addEventListener('click', ()=>{
+    if (friendsPanel.style.display === 'none' || friendsPanel.style.display === '') {
+      friendsPanel.style.display = 'block';
+      loadFriends();
+    } else {
+      friendsPanel.style.display = 'none';
+    }
+  });
+
+  // =====================================================================
+  // KULLANICI KARTI
+  // =====================================================================
+  async function showUserCard(uid) {
+    if (!currentUserUid) return;
+    if (uid === currentUserUid) { 
+      showToast('Bu sizsiniz.', 'error'); 
+      return; 
+    }
+    const user = allUsers[uid];
+    if (!user) { 
+      showToast('Kullanıcı bulunamadı.', 'error'); 
+      return; 
+    }
+    cardTargetUid = uid;
+    cardUsername.textContent = user.username;
+    cardBio.textContent = user.bio || 'Hakkımda yok';
+    cardAvatar.textContent = getAvatarLetter(user.username);
+    cardAvatar.style.background = getAvatarBg(user.username);
+    const status = user.status || 'offline';
+    const statusMap = { online: 'Çevrimiçi', afk: 'AFK', offline: 'Çevrimdışı' };
+    cardStatusText.textContent = statusMap[status] || 'Çevrimdışı';
+    cardRoleText.textContent = user.role || 'Kullanıcı';
+    cardJoinedText.textContent = user.joined ? formatDate(user.joined) : '-';
+    const isFriend = friendsList.includes(uid);
+    cardAddFriend.textContent = isFriend ? 'Arkadaş Zaten' : 'Arkadaş Ekle';
+    cardAddFriend.disabled = isFriend;
+    cardAddFriend.style.opacity = isFriend ? '0.5' : '1';
+    userCardOverlay.style.display = 'flex';
+  }
+
+  closeUserCard.addEventListener('click', () => { 
+    userCardOverlay.style.display = 'none'; 
+  });
+  userCardOverlay.addEventListener('click', (e) => {
+    if (e.target === userCardOverlay) userCardOverlay.style.display = 'none';
+  });
+
+  cardAddFriend.addEventListener('click', async () => {
+    if (!cardTargetUid || cardAddFriend.disabled) return;
+    await db.ref('friends/' + currentUserUid + '/' + cardTargetUid).set(true);
+    await db.ref('friends/' + cardTargetUid + '/' + currentUserUid).set(true);
+    friendsList.push(cardTargetUid);
+    renderFriends();
+    cardAddFriend.textContent = 'Arkadaş Zaten';
+    cardAddFriend.disabled = true;
+    cardAddFriend.style.opacity = '0.5';
+    showToast('Arkadaş oldunuz!', 'success');
+  });
+
+  cardDm.addEventListener('click', () => {
+    if (!cardTargetUid) return;
+    userCardOverlay.style.display = 'none';
+    openDm(cardTargetUid);
+  });
+
+  // =====================================================================
+  // ÖZEL SOHBET - Geliştirilmiş ve stabil
+  // =====================================================================
+  function updateDmStatus() {
+    if (!dmTargetUid || !allUsers[dmTargetUid]) return;
+    const status = allUsers[dmTargetUid].status || 'offline';
+    const colors = { online: '#22c55e', afk: '#eab308', offline: '#ef4444' };
+    dmStatus.style.background = colors[status] || '#ef4444';
+  }
+
+  function openDm(targetUid) {
+    if (dmListener) {
+      dmListener.off();
+      dmListener = null;
+    }
+    dmTargetUid = targetUid;
+    const targetUser = allUsers[targetUid];
+    if (targetUser) {
+      dmTargetName.textContent = targetUser.username;
+      const status = targetUser.status || 'offline';
+      const colors = { online: '#22c55e', afk: '#eab308', offline: '#ef4444' };
+      dmStatus.style.background = colors[status] || '#ef4444';
+    } else {
+      dmTargetName.textContent = 'Kullanıcı';
+      dmStatus.style.background = '#ef4444';
+    }
+    dmMessages.innerHTML = '';
+    dmPanel.style.display = 'flex';
+
+    const dmRef = db.ref('dms/' + [currentUserUid, targetUid].sort().join('_'));
+    dmListener = dmRef.orderByChild('timestamp').limitToLast(100);
+    dmListener.on('child_added', (snap) => {
+      const msg = snap.val();
+      if (!msg) return;
+      const div = document.createElement('div');
+      div.className = 'msg-item';
+      if (msg.uid === currentUserUid) div.classList.add('self');
+      const uname = document.createElement('div');
+      uname.className = 'msg-username';
+      const senderName = msg.uid === currentUserUid ? currentUserData.username : (allUsers[msg.uid]?.username || 'Bilinmeyen');
+      uname.textContent = senderName;
+      const text = document.createElement('div');
+      text.className = 'msg-text';
+      text.textContent = msg.text;
+      const meta = document.createElement('div');
+      meta.className = 'msg-meta';
+      meta.textContent = formatTime(msg.timestamp);
+      div.appendChild(uname);
+      div.appendChild(text);
+      div.appendChild(meta);
+      dmMessages.appendChild(div);
+      dmMessages.scrollTop = dmMessages.scrollHeight;
+    });
+  }
+
+  closeDm.addEventListener('click', () => {
+    if (dmListener) {
+      dmListener.off();
+      dmListener = null;
+    }
+    dmPanel.style.display = 'none';
+    dmTargetUid = null;
+  });
+
+  dmSendBtn.addEventListener('click', async () => {
+    if (!dmTargetUid) return;
+    const text = dmInput.value.trim();
+    if (!text) return;
+    const dmRef = db.ref('dms/' + [currentUserUid, dmTargetUid].sort().join('_'));
+    await dmRef.push({ uid: currentUserUid, text, timestamp: getTimestamp() });
+    dmInput.value = '';
+    dmInput.focus();
+  });
+
+  dmInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') dmSendBtn.click(); });
+
+  // =====================================================================
+  // ARAMA
+  // =====================================================================
+  searchUserBtn.addEventListener('click', async () => {
+    const query = searchUserInput.value.trim();
+    if (!query) { showToast('Bir kullanıcı adı girin.', 'error'); return; }
+    const snap = await db.ref('users').orderByChild('username').equalTo(query).once('value');
+    const users = snap.val();
+    if (!users) { showToast('Kullanıcı bulunamadı.', 'error'); return; }
+    const uid = Object.keys(users)[0];
+    if (uid === currentUserUid) {
+      showToast('Bu sizsiniz.', 'error');
+      return;
+    }
+    showUserCard(uid);
+  });
+
+  // =====================================================================
+  // SEVİYE
+  // =====================================================================
+  function startLevelSystem() {
+    if (levelInterval) clearInterval(levelInterval);
+    levelInterval = setInterval(async () => {
+      if (!currentUserUid) return;
+      const ref = db.ref('users/' + currentUserUid + '/level');
+      const snap = await ref.once('value');
+      let level = snap.val() || 0;
+      level += 1;
+      await ref.set(level);
+      if (currentUserData) currentUserData.level = level;
+      profileLevel.textContent = level;
+    }, 600000);
+  }
+
+  // =====================================================================
+  // PRESENCE
+  // =====================================================================
+  function startPresence() {
+    if (presenceInterval) clearInterval(presenceInterval);
+    presenceInterval = setInterval(async () => {
+      if (!currentUserUid) return;
+      const now = getTimestamp();
+      await db.ref('users/' + currentUserUid + '/lastActive').set(now);
+      const snap = await db.ref('users/' + currentUserUid + '/lastActive').once('value');
+      const last = snap.val() || 0;
+      const diff = now - last;
+      const status = diff > 60000 ? 'afk' : 'online';
+      await db.ref('users/' + currentUserUid + '/status').set(status);
+    }, 10000);
+  }
+
+  // =====================================================================
+  // DARK MODE
+  // =====================================================================
+  darkModeBtn.addEventListener('click', ()=>{
+    isDark = !isDark;
+    document.body.classList.toggle('dark', isDark);
+    localStorage.setItem('plazaDark', String(isDark));
+    darkModeBtn.innerHTML = isDark ? '<i class="fas fa-sun"></i>' : '<i class="fas fa-moon"></i>';
+  });
+
+  // =====================================================================
+  // GİRİŞ EKRANI
+  // =====================================================================
+  function showAuthScreen() {
+    authScreen.style.display = 'flex';
+    app.style.display = 'none';
+    profilePanel.style.display = 'none';
+    friendsPanel.style.display = 'none';
+    dmPanel.style.display = 'none';
+    userCardOverlay.style.display = 'none';
+    if (messageListener) {
+      messageListener.off();
+      messageListener = null;
+    }
+    if (presenceInterval) clearInterval(presenceInterval);
+    if (levelInterval) clearInterval(levelInterval);
+    if (dmListener) {
+      dmListener.off();
+      dmListener = null;
+    }
+  }
+
+  // =====================================================================
+  // AUTH TOGGLE
+  // =====================================================================
+  authToggleBtn.addEventListener('click', ()=>{
+    isLoginMode = !isLoginMode;
+    authTitle.textContent = isLoginMode ? 'Hoş Geldin' : 'Hesap Oluştur';
+    authSub.textContent = isLoginMode ? 'Plaza sohbetine giriş yap' : 'Yeni bir plaza macerası başlasın!';
+    authActionBtn.textContent = isLoginMode ? 'Giriş Yap' : 'Kayıt Ol';
+    authToggleText.textContent = isLoginMode ? 'Hesabın yok mu?' : 'Zaten hesabın var mı?';
+    authToggleBtn.textContent = isLoginMode ? 'Kayıt Ol' : 'Giriş Yap';
+    authError.textContent = '';
+  });
+
+  authActionBtn.addEventListener('click', handleAuth);
+  authPassword.addEventListener('keydown', (e) => { if (e.key === 'Enter') handleAuth(); });
+  authUsername.addEventListener('keydown', (e) => { if (e.key === 'Enter') handleAuth(); });
+
+  // =====================================================================
+  // BAŞLANGIÇ
+  // =====================================================================
+  console.log('Plaza Chat başlatıldı.');
+</script>
+</body>
+</html>
